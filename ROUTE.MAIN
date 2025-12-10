@@ -1,0 +1,476 @@
+import java.awt.*;
+import java.awt.event.*;
+import java.util.*;
+
+// Entry point - this is the only public class in the file
+public class RouteOptimizationAWT {
+
+    public static void main(String[] args) {
+        // Ensure UI work happens on the AWT event dispatch thread
+        EventQueue.invokeLater(() -> new MainMenu());
+    }
+}
+
+// ---------------- MAIN MENU WINDOW ----------------
+
+class MainMenu extends Frame implements ActionListener {
+
+    private final Button dijkstraBtn, tspBtn;
+
+    MainMenu() {
+        setTitle("Route Optimization");
+        setSize(420, 200);
+        setLayout(new FlowLayout(FlowLayout.CENTER, 10, 10));
+
+        Label title = new Label("ROUTE FINDING & OPTIMIZATION", Label.CENTER);
+        title.setFont(new Font("Arial", Font.BOLD, 16));
+        add(title);
+
+        Panel p = new Panel();
+        p.setLayout(new GridLayout(1, 2, 10, 10));
+        dijkstraBtn = new Button("Dijkstra Shortest Path");
+        tspBtn = new Button("TSP Optimization");
+
+        dijkstraBtn.addActionListener(this);
+        tspBtn.addActionListener(this);
+
+        p.add(dijkstraBtn);
+        p.add(tspBtn);
+        add(p);
+
+        addWindowListener(new WindowAdapter() {
+            public void windowClosing(WindowEvent e) { System.exit(0); }
+        });
+
+        setLocationRelativeTo(null);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        if (e.getSource() == dijkstraBtn) {
+            new DijkstraWindow();
+        } else if (e.getSource() == tspBtn) {
+            new TSPWindow();
+        }
+    }
+}
+
+// ---------------- DIJKSTRA WINDOW ----------------
+
+class DijkstraWindow extends Frame implements ActionListener {
+
+    private final TextField city1TF, city2TF, distTF, startTF, endTF;
+    private final TextArea display;
+    private final Button addRouteBtn, computeBtn;
+
+    private final Graph graph = new Graph();
+
+    DijkstraWindow() {
+        setTitle("Dijkstra Shortest Path");
+        setSize(560, 520);
+        setLayout(new FlowLayout(FlowLayout.LEFT, 10, 10));
+
+        Panel inputPanel = new Panel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+        inputPanel.add(new Label("City 1:"));
+        city1TF = new TextField(10); inputPanel.add(city1TF);
+
+        inputPanel.add(new Label("City 2:"));
+        city2TF = new TextField(10); inputPanel.add(city2TF);
+
+        inputPanel.add(new Label("Distance:"));
+        distTF = new TextField(6); inputPanel.add(distTF);
+
+        addRouteBtn = new Button("Add Route");
+        addRouteBtn.addActionListener(this);
+        inputPanel.add(addRouteBtn);
+
+        add(inputPanel);
+
+        display = new TextArea(18, 65);
+        display.setEditable(false);
+        add(display);
+
+        Panel bottom = new Panel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+        bottom.add(new Label("Start:"));
+        startTF = new TextField(12); bottom.add(startTF);
+
+        bottom.add(new Label("End:"));
+        endTF = new TextField(12); bottom.add(endTF);
+
+        computeBtn = new Button("Compute Shortest Path");
+        computeBtn.addActionListener(this);
+        bottom.add(computeBtn);
+
+        add(bottom);
+
+        addWindowListener(new WindowAdapter() {
+            public void windowClosing(WindowEvent e) { dispose(); }
+        });
+
+        setLocationRelativeTo(null);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        if (e.getSource() == addRouteBtn) {
+            final String c1 = city1TF.getText().trim();
+            final String c2 = city2TF.getText().trim();
+            final String dtext = distTF.getText().trim();
+            if (c1.isEmpty() || c2.isEmpty() || dtext.isEmpty()) {
+                display.append("Please fill city1, city2 and distance.\n");
+                return;
+            }
+            try {
+                int dist = Integer.parseInt(dtext);
+                graph.addBidirectionalEdge(c1, c2, dist);
+                display.append("Route Added: " + c1 + " <-> " + c2 + " (" + dist + ")\n");
+                city1TF.setText(""); city2TF.setText(""); distTF.setText("");
+            } catch (NumberFormatException ex) {
+                display.append("Invalid distance. Enter an integer.\n");
+            }
+
+        } else if (e.getSource() == computeBtn) {
+            final String start = startTF.getText().trim();
+            final String end = endTF.getText().trim();
+            if (start.isEmpty() || end.isEmpty()) {
+                display.append("Please enter both start and end cities.\n");
+                return;
+            }
+
+            Route result = DijkstraRouteFinder.findShortestPath(graph, start, end);
+
+            if (result != null) {
+                display.append("\nShortest Path: " + result + "\n\n");
+            } else {
+                display.append("\nNo path found between " + start + " and " + end + "\n\n");
+            }
+        }
+    }
+}
+
+// ---------------- TSP WINDOW ----------------
+
+class TSPWindow extends Frame implements ActionListener {
+
+    private final TextField cityTF;
+    private final TextArea display;
+    private final Button addCityBtn, computeBtn;
+
+    private final java.util.List<String> cities = new ArrayList<>();
+
+    TSPWindow() {
+        setTitle("TSP Optimization");
+        setSize(560, 520);
+        setLayout(new FlowLayout(FlowLayout.LEFT, 10, 10));
+
+        Panel p = new Panel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+        p.add(new Label("Enter City:"));
+        cityTF = new TextField(12); p.add(cityTF);
+
+        addCityBtn = new Button("Add City");
+        addCityBtn.addActionListener(this);
+        p.add(addCityBtn);
+
+        add(p);
+
+        display = new TextArea(18, 65);
+        display.setEditable(false);
+        add(display);
+
+        computeBtn = new Button("Compute TSP (random distances)");
+        computeBtn.addActionListener(this);
+        add(computeBtn);
+
+        addWindowListener(new WindowAdapter() {
+            public void windowClosing(WindowEvent e) { dispose(); }
+        });
+
+        setLocationRelativeTo(null);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        if (e.getSource() == addCityBtn) {
+            String city = cityTF.getText().trim();
+            if (city.isEmpty()) {
+                display.append("Enter a city name.\n");
+                return;
+            }
+            if (cities.contains(city)) {
+                display.append("City already added.\n");
+                cityTF.setText("");
+                return;
+            }
+            cities.add(city);
+            display.append("Added City: " + city + "\n");
+            cityTF.setText("");
+
+        } else if (e.getSource() == computeBtn) {
+            int n = cities.size();
+            if (n < 2) {
+                display.append("Add at least 2 cities to compute TSP.\n");
+                return;
+            }
+
+            int[][] distArr = new int[n][n];
+            Random r = new Random();
+
+            // Fill random symmetric distances
+            for (int i = 0; i < n; i++) {
+                distArr[i][i] = 0;
+                for (int j = i + 1; j < n; j++) {
+                    int d = r.nextInt(90) + 10;
+                    distArr[i][j] = distArr[j][i] = d;
+                }
+            }
+
+            Route initial = TSPOptimizer.nearestNeighbor(distArr, cities);
+            Route optimized = TSPOptimizer.twoOptOptimization(initial, distArr, cities);
+
+            display.append("\nNearest Neighbor: " + initial + "\n");
+            display.append("Optimized (2-opt): " + optimized + "\n\n");
+
+            int improvement = initial.totalDistance - optimized.totalDistance;
+            if (improvement > 0) {
+                display.append("Improved by: " + improvement + " (" 
+                        + String.format("%.2f%%", improvement * 100.0 / Math.max(1, initial.totalDistance)) + ")\n\n");
+            } else {
+                display.append("No improvement from 2-opt.\n\n");
+            }
+        }
+    }
+}
+
+// ---------------- Supporting classes (Graph, Edge, Route, Dijkstra, TSP) ----------------
+
+class Edge {
+    final String destination;
+    final int weight;
+
+    public Edge(String destination, int weight) {
+        this.destination = destination;
+        this.weight = weight;
+    }
+}
+
+class Graph {
+    private final Map<String, java.util.List<Edge>> adjacencyList;
+
+    public Graph() {
+        this.adjacencyList = new HashMap<>();
+    }
+
+    public void addNode(String node) {
+        adjacencyList.putIfAbsent(node, new ArrayList<>());
+    }
+
+    public void addEdge(String source, String destination, int weight) {
+        addNode(source);
+        addNode(destination);
+        adjacencyList.get(source).add(new Edge(destination, weight));
+    }
+
+    public void addBidirectionalEdge(String node1, String node2, int weight) {
+        addEdge(node1, node2, weight);
+        addEdge(node2, node1, weight);
+    }
+
+    public java.util.List<Edge> getNeighbors(String node) {
+        return adjacencyList.getOrDefault(node, new ArrayList<>());
+    }
+
+    // Return a defensive copy of keys
+    public Set<String> getAllNodes() {
+        return new HashSet<>(adjacencyList.keySet());
+    }
+}
+
+class Route {
+    final java.util.List<String> path;
+    final int totalDistance;
+
+    public Route(java.util.List<String> path, int totalDistance) {
+        this.path = new ArrayList<>(path);
+        this.totalDistance = totalDistance;
+    }
+
+    @Override
+    public String toString() {
+        return String.join(" -> ", path) + " (Distance: " + totalDistance + ")";
+    }
+}
+
+class DijkstraRouteFinder {
+
+    public static Route findShortestPath(Graph graph, String start, String end) {
+        // basic checks
+        if (start == null || end == null) return null;
+        Set<String> nodes = graph.getAllNodes();
+        if (!nodes.contains(start) || !nodes.contains(end)) {
+            return null; // start or end not in graph
+        }
+
+        Map<String, Integer> distances = new HashMap<>();
+        Map<String, String> previous = new HashMap<>();
+        PriorityQueue<NodeDistance> pq = new PriorityQueue<>();
+        Set<String> visited = new HashSet<>();
+
+        for (String node : nodes) {
+            distances.put(node, Integer.MAX_VALUE);
+        }
+
+        distances.put(start, 0);
+        pq.offer(new NodeDistance(start, 0));
+
+        while (!pq.isEmpty()) {
+            NodeDistance current = pq.poll();
+            String currentNode = current.node;
+
+            if (visited.contains(currentNode)) continue;
+            visited.add(currentNode);
+
+            if (currentNode.equals(end)) break;
+
+            for (Edge edge : graph.getNeighbors(currentNode)) {
+                String neighbor = edge.destination;
+                int newDist = distances.get(currentNode) + edge.weight;
+
+                if (newDist < distances.getOrDefault(neighbor, Integer.MAX_VALUE)) {
+                    distances.put(neighbor, newDist);
+                    previous.put(neighbor, currentNode);
+                    pq.offer(new NodeDistance(neighbor, newDist));
+                }
+            }
+        }
+
+        java.util.List<String> path = reconstructPath(previous, start, end);
+        if (path.isEmpty()) {
+            return null;
+        }
+
+        return new Route(path, distances.get(end));
+    }
+
+    private static java.util.List<String> reconstructPath(Map<String, String> previous, String start, String end) {
+        java.util.List<String> path = new ArrayList<>();
+        String current = end;
+
+        while (current != null) {
+            path.add(0, current);
+            current = previous.get(current);
+        }
+
+        return path.size() > 0 && path.get(0).equals(start) ? path : new ArrayList<>();
+    }
+
+    private static class NodeDistance implements Comparable<NodeDistance> {
+        final String node;
+        final int distance;
+
+        NodeDistance(String node, int distance) {
+            this.node = node;
+            this.distance = distance;
+        }
+
+        @Override
+        public int compareTo(NodeDistance o) {
+            return Integer.compare(this.distance, o.distance);
+        }
+    }
+}
+
+class TSPOptimizer {
+
+    public static Route nearestNeighbor(int[][] distances, java.util.List<String> cities) {
+        int n = cities.size();
+        boolean[] visited = new boolean[n];
+        java.util.List<String> path = new ArrayList<>();
+        int totalDist = 0;
+
+        int current = 0;
+        path.add(cities.get(current));
+        visited[current] = true;
+
+        for (int i = 1; i < n; i++) {
+            int nearest = -1;
+            int minDist = Integer.MAX_VALUE;
+
+            for (int j = 0; j < n; j++) {
+                if (!visited[j] && distances[current][j] < minDist) {
+                    minDist = distances[current][j];
+                    nearest = j;
+                }
+            }
+
+            if (nearest == -1) break; // safety
+            visited[nearest] = true;
+            path.add(cities.get(nearest));
+            totalDist += minDist;
+            current = nearest;
+        }
+
+        if (n > 0) {
+            totalDist += distances[current][0];
+            path.add(cities.get(0)); // return to start
+        }
+
+        return new Route(path, totalDist);
+    }
+
+    public static Route twoOptOptimization(Route initial, int[][] distances, java.util.List<String> cities) {
+        java.util.List<String> route = new ArrayList<>(initial.path);
+        boolean improved = true;
+
+        while (improved) {
+            improved = false;
+            int size = route.size();
+            for (int i = 1; i < size - 2; i++) {
+                for (int j = i + 1; j < size - 1; j++) {
+                    if (twoOptSwap(route, i, j, distances, cities)) {
+                        improved = true;
+                    }
+                }
+            }
+        }
+
+        int totalDist = calculateTotalDistance(route, distances, cities);
+        return new Route(route, totalDist);
+    }
+
+    private static boolean twoOptSwap(java.util.List<String> route, int i, int j, int[][] distances, java.util.List<String> cities) {
+        String city1 = route.get(i - 1);
+        String city2 = route.get(i);
+        String city3 = route.get(j);
+        String city4 = route.get(j + 1);
+
+        int idx1 = cities.indexOf(city1);
+        int idx2 = cities.indexOf(city2);
+        int idx3 = cities.indexOf(city3);
+        int idx4 = cities.indexOf(city4);
+
+        // If any index is -1 (shouldn't happen) bail
+        if (idx1 < 0 || idx2 < 0 || idx3 < 0 || idx4 < 0) return false;
+
+        int currentDist = distances[idx1][idx2] + distances[idx3][idx4];
+        int newDist = distances[idx1][idx3] + distances[idx2][idx4];
+
+        if (newDist < currentDist) {
+            Collections.reverse(route.subList(i, j + 1));
+            return true;
+        }
+        return false;
+    }
+
+    private static int calculateTotalDistance(java.util.List<String> route, int[][] distances, java.util.List<String> cities) {
+        int total = 0;
+        for (int i = 0; i < route.size() - 1; i++) {
+            int idx1 = cities.indexOf(route.get(i));
+            int idx2 = cities.indexOf(route.get(i + 1));
+            if (idx1 >= 0 && idx2 >= 0) total += distances[idx1][idx2];
+        }
+        return total;
+    }
+}
